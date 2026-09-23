@@ -124,7 +124,22 @@ void UnitTest::beginTest (const String& testName)
     runner->beginNewTest (this, testName);
 }
 
-void UnitTest::expect (const bool result, const String& failureMessage)
+String UnitTest::TestLocation::toString() const
+{
+    if (fileName == nullptr || lineNumber <= 0)
+        return {};
+
+    const String path (fileName);
+
+    // Report only the file name, so that logs don't depend on the directory layout
+    // of the machine that built them
+    const auto lastSeparator = jmax (path.lastIndexOfChar ('/'), path.lastIndexOfChar ('\\'));
+    const auto shortName = lastSeparator >= 0 ? path.substring (lastSeparator + 1) : path;
+
+    return shortName + ":" + String (lineNumber);
+}
+
+void UnitTest::expect (const bool result, const String& failureMessage, TestLocation location)
 {
     // This method's only valid while the test is being run!
     jassert (runner != nullptr);
@@ -132,7 +147,7 @@ void UnitTest::expect (const bool result, const String& failureMessage)
     if (result)
         runner->addPass();
     else
-        runner->addFail (failureMessage);
+        runner->addFail (failureMessage, location);
 }
 
 Random UnitTest::getRandom() const
@@ -292,7 +307,7 @@ void UnitTestRunner::addPass()
     resultsUpdated();
 }
 
-void UnitTestRunner::addFail (const String& failureMessage)
+void UnitTestRunner::addFail (const String& failureMessage, UnitTest::TestLocation location)
 {
     {
         const ScopedLock sl (results.getLock());
@@ -304,6 +319,9 @@ void UnitTestRunner::addFail (const String& failureMessage)
 
         String message ("!!! Test ");
         message << (r->failures + r->passes) << " failed";
+
+        if (const auto locationString = location.toString(); locationString.isNotEmpty())
+            message << " at " << locationString;
 
         if (failureMessage.isNotEmpty())
             message << ": " << failureMessage;

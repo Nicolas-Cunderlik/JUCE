@@ -55,6 +55,11 @@
  #define JUCE_CXX17_IS_AVAILABLE (__cplusplus >= 201703L)
  #define JUCE_CXX20_IS_AVAILABLE (__cplusplus >= 202002L)
 
+ // __builtin_FILE and __builtin_LINE have been available since GCC 4.8
+ #ifndef JUCE_HAS_SOURCE_LOCATION_BUILTINS
+  #define JUCE_HAS_SOURCE_LOCATION_BUILTINS 1
+ #endif
+
 #endif
 
 //==============================================================================
@@ -87,6 +92,13 @@
  #define JUCE_CXX17_IS_AVAILABLE (__cplusplus >= 201703L)
  #define JUCE_CXX20_IS_AVAILABLE (__cplusplus >= 202002L)
 
+ // __builtin_FILE and __builtin_LINE were added in Clang 9
+ #ifndef JUCE_HAS_SOURCE_LOCATION_BUILTINS
+  #if (__clang_major__ >= 9)
+   #define JUCE_HAS_SOURCE_LOCATION_BUILTINS 1
+  #endif
+ #endif
+
 #endif
 
 //==============================================================================
@@ -105,6 +117,23 @@
 
   #define JUCE_CXX17_IS_AVAILABLE (_MSVC_LANG >= 201703L)
   #define JUCE_CXX20_IS_AVAILABLE (_MSVC_LANG >= 202002L)
+
+ // __builtin_FILE and __builtin_LINE were added in VS2019 16.6
+ #ifndef JUCE_HAS_SOURCE_LOCATION_BUILTINS
+  #if _MSC_FULL_VER >= 192628806
+   #define JUCE_HAS_SOURCE_LOCATION_BUILTINS 1
+  #endif
+ #endif
+
+#endif
+
+//==============================================================================
+/** Enabled if the compiler provides __builtin_FILE() and __builtin_LINE(), which allow
+    a function to capture the location of its call site via a default argument. When this
+    is disabled, any feature relying on it should degrade gracefully rather than fail.
+*/
+#ifndef JUCE_HAS_SOURCE_LOCATION_BUILTINS
+ #define JUCE_HAS_SOURCE_LOCATION_BUILTINS 0
 #endif
 
 //==============================================================================

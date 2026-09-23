@@ -133,6 +133,50 @@ public:
     virtual void runTest() = 0;
 
     //==============================================================================
+    /** Identifies the place in a source file where a test assertion was made.
+
+        You don't need to create these yourself - the expect() methods and their
+        relatives use TestLocation::current() as a default argument, so that a failing
+        assertion can report the file and line that triggered it.
+
+        On compilers that don't provide the builtins needed to capture a call site, the
+        members are left empty and no location is reported.
+    */
+    struct TestLocation
+    {
+        /** The full path of the file containing the assertion, or nullptr if unknown. */
+        const char* fileName = nullptr;
+
+        /** The line on which the assertion was made, or 0 if unknown. */
+        int lineNumber = 0;
+
+       #if JUCE_HAS_SOURCE_LOCATION_BUILTINS
+        /** Returns the location of the call site.
+
+            Because the arguments are defaulted, calling this inside another default
+            argument will report the location of that outer call, which is how expect()
+            finds out where it was called from.
+        */
+        static constexpr TestLocation current (const char* file = __builtin_FILE(),
+                                               int line = __builtin_LINE()) noexcept
+        {
+            return { file, line };
+        }
+       #else
+        /** Returns an empty location, as this compiler can't capture a call site. */
+        static constexpr TestLocation current() noexcept  { return {}; }
+       #endif
+
+        /** Returns this location as "fileName:lineNumber", or an empty string if no
+            location is available.
+
+            Only the file name is included, not the full path, to keep test logs
+            readable and independent of the machine that built them.
+        */
+        String toString() const;
+    };
+
+    //==============================================================================
     /** Tells the system that a new subsection of tests is beginning.
         This should be called from your runTest() method, and may be called
         as many times as you like, to demarcate different sets of tests.
@@ -165,7 +209,9 @@ public:
         @endcode
     */
     template <typename Invokable>
-    void testCase (const String& testName, Invokable&& test)
+    void testCase (const String& testName,
+                   Invokable&& test,
+                   TestLocation location = TestLocation::current())
     {
         beginTest (testName);
         const ScopedValueSetter svs { isRunningTestCase, true };
@@ -176,11 +222,11 @@ public:
         }
         catch (const std::exception& e)
         {
-            expect (false, "An uncaught exception was thrown: " + String (e.what()));
+            expect (false, "An uncaught exception was thrown: " + String (e.what()), location);
         }
         catch (...)
         {
-            expect (false, "An uncaught exception was thrown");
+            expect (false, "An uncaught exception was thrown", location);
         }
     }
 
@@ -204,68 +250,91 @@ public:
 
         If testResult is true, a pass is logged; if it's false, a failure is logged.
         If the failure message is specified, it will be written to the log if the test fails.
+
+        A failure also reports the file and line of the call, so you shouldn't pass
+        anything for the location argument - the default captures the call site for you.
     */
-    void expect (bool testResult, const String& failureMessage = String());
+    void expect (bool testResult,
+                 const String& failureMessage = String(),
+                 TestLocation location = TestLocation::current());
 
     //==============================================================================
     /** Compares a value to an expected value.
         If they are not equal, prints out a message containing the expected and actual values.
     */
     template <class ValueType>
-    void expectEquals (ValueType actual, ValueType expected, String failureMessage = String())
+    void expectEquals (ValueType actual,
+                       ValueType expected,
+                       String failureMessage = String(),
+                       TestLocation location = TestLocation::current())
     {
         bool result = exactlyEqual (actual, expected);
-        expectResultAndPrint (actual, expected, result, "", failureMessage);
+        expectResultAndPrint (actual, expected, result, "", failureMessage, location);
     }
 
     /** Checks whether a value is not equal to a comparison value.
         If this check fails, prints out a message containing the actual and comparison values.
     */
     template <class ValueType>
-    void expectNotEquals (ValueType value, ValueType valueToCompareTo, String failureMessage = String())
+    void expectNotEquals (ValueType value,
+                          ValueType valueToCompareTo,
+                          String failureMessage = String(),
+                          TestLocation location = TestLocation::current())
     {
         bool result = ! exactlyEqual (value, valueToCompareTo);
-        expectResultAndPrint (value, valueToCompareTo, result, "unequal to", failureMessage);
+        expectResultAndPrint (value, valueToCompareTo, result, "unequal to", failureMessage, location);
     }
 
     /** Checks whether a value is greater than a comparison value.
         If this check fails, prints out a message containing the actual and comparison values.
     */
     template <class ValueType>
-    void expectGreaterThan (ValueType value, ValueType valueToCompareTo, String failureMessage = String())
+    void expectGreaterThan (ValueType value,
+                            ValueType valueToCompareTo,
+                            String failureMessage = String(),
+                            TestLocation location = TestLocation::current())
     {
         bool result = value > valueToCompareTo;
-        expectResultAndPrint (value, valueToCompareTo, result, "greater than", failureMessage);
+        expectResultAndPrint (value, valueToCompareTo, result, "greater than", failureMessage, location);
     }
 
     /** Checks whether a value is less than a comparison value.
         If this check fails, prints out a message containing the actual and comparison values.
     */
     template <class ValueType>
-    void expectLessThan (ValueType value, ValueType valueToCompareTo, String failureMessage = String())
+    void expectLessThan (ValueType value,
+                         ValueType valueToCompareTo,
+                         String failureMessage = String(),
+                         TestLocation location = TestLocation::current())
     {
         bool result = value < valueToCompareTo;
-        expectResultAndPrint (value, valueToCompareTo, result, "less than", failureMessage);
+        expectResultAndPrint (value, valueToCompareTo, result, "less than", failureMessage, location);
     }
 
     /** Checks whether a value is greater or equal to a comparison value.
         If this check fails, prints out a message containing the actual and comparison values.
     */
     template <class ValueType>
-    void expectGreaterOrEqual (ValueType value, ValueType valueToCompareTo, String failureMessage = String())
+    void expectGreaterOrEqual (ValueType value,
+                               ValueType valueToCompareTo,
+                               String failureMessage = String(),
+                               TestLocation location = TestLocation::current())
     {
         bool result = value >= valueToCompareTo;
-        expectResultAndPrint (value, valueToCompareTo, result, "greater or equal to", failureMessage);
+        expectResultAndPrint (value, valueToCompareTo, result, "greater or equal to", failureMessage, location);
     }
 
     /** Checks whether a value is less or equal to a comparison value.
         If this check fails, prints out a message containing the actual and comparison values.
     */
     template <class ValueType>
-    void expectLessOrEqual (ValueType value, ValueType valueToCompareTo, String failureMessage = String())
+    void expectLessOrEqual (ValueType value,
+                            ValueType valueToCompareTo,
+                            String failureMessage = String(),
+                            TestLocation location = TestLocation::current())
     {
         bool result = value <= valueToCompareTo;
-        expectResultAndPrint (value, valueToCompareTo, result, "less or equal to", failureMessage);
+        expectResultAndPrint (value, valueToCompareTo, result, "less or equal to", failureMessage, location);
     }
 
     /** Computes the difference between a value and a comparison value, and if it is larger than a
@@ -273,12 +342,16 @@ public:
         and the maximum allowed error.
     */
     template <class ValueType>
-    void expectWithinAbsoluteError (ValueType actual, ValueType expected, ValueType maxAbsoluteError, String failureMessage = String())
+    void expectWithinAbsoluteError (ValueType actual,
+                                    ValueType expected,
+                                    ValueType maxAbsoluteError,
+                                    String failureMessage = String(),
+                                    TestLocation location = TestLocation::current())
     {
         const ValueType diff = std::abs (actual - expected);
         const bool result = diff <= maxAbsoluteError;
 
-        expectResultAndPrint (actual, expected, result, " within " + String (maxAbsoluteError) + " of" , failureMessage);
+        expectResultAndPrint (actual, expected, result, " within " + String (maxAbsoluteError) + " of" , failureMessage, location);
     }
 
     //==============================================================================
@@ -348,7 +421,8 @@ private:
     //==============================================================================
     template <class ValueType>
     void expectResultAndPrint (ValueType value, ValueType valueToCompareTo, bool result,
-                               String compDescription, String failureMessage)
+                               String compDescription, String failureMessage,
+                               TestLocation location)
     {
         if (! result)
         {
@@ -360,7 +434,7 @@ private:
                            << ", Actual value: " << value;
         }
 
-        expect (result, failureMessage);
+        expect (result, failureMessage, location);
     }
 
     //==============================================================================
@@ -517,7 +591,7 @@ private:
     void endTest();
 
     void addPass();
-    void addFail (const String& failureMessage);
+    void addFail (const String& failureMessage, UnitTest::TestLocation location = {});
 
     JUCE_DECLARE_NON_COPYABLE (UnitTestRunner)
 };
